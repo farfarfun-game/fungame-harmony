@@ -15,18 +15,11 @@ jobs:
           node-version: "22"
       - name: Verify Pure HarmonyOS project structure
         run: node scripts/verify-shell.mjs
-      - name: Fetch Rust core C-ABI header & native .so from private registry (when secret configured)
-        env:
-          FUNNPM_TOKEN: ${{ secrets.FUNNPM_TOKEN }}
+      - name: Download Rust core C-ABI header from public fungame-core-releases
         run: |
-          if [ -n "$FUNNPM_TOKEN" ]; then
-            echo "//farfarfun-cn-hangzhou.devops.aliyuncs.com/packages/api/protocol/npm/funnpm/:_authToken=${FUNNPM_TOKEN}" > .npmrc
-            echo "@farfarfun:registry=https://farfarfun-cn-hangzhou.devops.aliyuncs.com/packages/api/protocol/npm/funnpm/" >> .npmrc
-            npm pack @farfarfun/fungame-game-core@latest
-            mkdir -p .core-pkg entry/src/main/cpp/include
-            tar -xzf farfarfun-fungame-game-core-*.tgz -C .core-pkg
-            cp .core-pkg/package/dist/native/fungame_core.h entry/src/main/cpp/include/fungame_core.h
-          fi
+          mkdir -p entry/src/main/cpp/include
+          curl -fsSL https://github.com/farfarfun-game/fungame-core-releases/releases/latest/download/fungame_core.h \
+            -o entry/src/main/cpp/include/fungame_core.h
       - name: Upload Pure HarmonyOS ArkUI stage bundle
         uses: actions/upload-artifact@v4
         with:
