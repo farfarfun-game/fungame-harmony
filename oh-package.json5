@@ -1,0 +1,7 @@
+{
+  "modelVersion": "5.0.0",
+  "name": "fungame-harmony",
+  "version": "0.1.78",
+  "description": "FunGame Pure HarmonyOS NEXT ArkUI + Native Rust .so shell",
+  "dependencies": {}
+}

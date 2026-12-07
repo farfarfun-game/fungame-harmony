@@ -1,0 +1,40 @@
+name: Release Pure HarmonyOS ArkUI + Native .so Shell
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify Pure HarmonyOS project structure
+        run: node scripts/verify-shell.mjs
+      - name: Fetch Rust core C-ABI header & native .so from private registry (when secret configured)
+        env:
+          FUNNPM_TOKEN: ${{ secrets.FUNNPM_TOKEN }}
+        run: |
+          if [ -n "$FUNNPM_TOKEN" ]; then
+            echo "//farfarfun-cn-hangzhou.devops.aliyuncs.com/packages/api/protocol/npm/funnpm/:_authToken=${FUNNPM_TOKEN}" > .npmrc
+            echo "@farfarfun:registry=https://farfarfun-cn-hangzhou.devops.aliyuncs.com/packages/api/protocol/npm/funnpm/" >> .npmrc
+            npm pack @farfarfun/fungame-game-core@latest
+            mkdir -p .core-pkg entry/src/main/cpp/include
+            tar -xzf farfarfun-fungame-game-core-*.tgz -C .core-pkg
+            cp .core-pkg/package/dist/native/fungame_core.h entry/src/main/cpp/include/fungame_core.h
+          fi
+      - name: Upload Pure HarmonyOS ArkUI stage bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: fungame-harmony-${{ github.ref_name }}
+          path: |
+            AppScope/
+            entry/
+            build-profile.json5
+            oh-package.json5
+            hvigorfile.ts
+            VERSION
