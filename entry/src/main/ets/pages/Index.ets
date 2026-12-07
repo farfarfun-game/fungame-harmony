@@ -8,11 +8,13 @@ struct Index {
   @State private gameCount: number = 0;
   @State private statusText: string = '正在加载 Rust 原生游戏核心...';
   @State private bundle: OfflineActivityBundle | null = null;
+  @State private currentOrderIndex: number = 1;
+  @State private activityCompleted: boolean = false;
   @State private activeLevel: OfflineLevelEntry | null = null;
   @State private activeHandle: number = 0;
   @State private snapshotSummary: string = '';
+  @State private rollbackNotice: string = '';
   @State private lastScore: number = 0;
-  @State private clearedOrderIndexes: number[] = [];
 
   aboutToAppear(): void {
     try {
@@ -42,7 +44,11 @@ struct Index {
   }
 
   private startLevel(level: OfflineLevelEntry): void {
+    if (this.activityCompleted || level.order_index !== this.currentOrderIndex) {
+      return;
+    }
     this.disposeSession();
+    this.rollbackNotice = '';
     this.activeLevel = level;
     try {
       const created = RustCoreBridge.createSession(level.game_id, level.level_json);
@@ -65,19 +71,44 @@ struct Index {
     }
   }
 
-  private finalizeActive(): void {
+  private applySettlement(outcome: string, score: number): void {
+    if (!this.activeLevel || !this.bundle) {
+      return;
+    }
+    const orderIdx = this.activeLevel.order_index;
+    const total = this.bundle.levels.length;
+    if (outcome === 'win' || outcome === 'passed') {
+      if (orderIdx >= total) {
+        this.activityCompleted = true;
+        this.currentOrderIndex = total + 1;
+      } else {
+        this.currentOrderIndex = orderIdx + 1;
+      }
+      this.rollbackNotice = '';
+      this.snapshotSummary = `第 ${orderIdx} 关通关！得分：${score}`;
+    } else {
+      // 与在线活动页一致：闯关失败 / 超时 / 放弃均回退 1 关（最低第 1 关）
+      const nextIdx = Math.max(1, orderIdx - 1);
+      this.activityCompleted = false;
+      this.currentOrderIndex = nextIdx;
+      this.rollbackNotice = nextIdx < orderIdx
+        ? `第 ${orderIdx} 关未通过，已自动回退至第 ${nextIdx} 关`
+        : '第 1 关未通过，留在本关重试';
+      this.snapshotSummary = `本局未通过（${outcome}）· 得分：${score}`;
+    }
+  }
+
+  private finalizeActive(forceFail: boolean): void {
     if (this.activeHandle <= 0 || !this.activeLevel) {
       return;
     }
     try {
-      const result = RustCoreBridge.finalize(this.activeHandle, 'player_finish', false, false);
+      const reason = forceFail ? 'abandoned' : 'player_finish';
+      const result = RustCoreBridge.finalize(this.activeHandle, reason, forceFail, false);
       const scoreVal = Number(result['score'] ?? 0);
       this.lastScore = Number.isFinite(scoreVal) ? scoreVal : 0;
-      const outcome = String(result['result'] ?? 'finished');
-      if (outcome === 'win' && !this.clearedOrderIndexes.includes(this.activeLevel.order_index)) {
-        this.clearedOrderIndexes = [...this.clearedOrderIndexes, this.activeLevel.order_index];
-      }
-      this.snapshotSummary = `结算完成 · 结果：${outcome} · 得分：${this.lastScore}`;
+      const outcome = forceFail ? 'abandoned' : String(result['result'] ?? 'lose');
+      this.applySettlement(outcome, this.lastScore);
     } catch (err) {
       this.snapshotSummary = `结算失败：${String(err)}`;
     } finally {
@@ -92,6 +123,13 @@ struct Index {
     this.snapshotSummary = `状态：${status} · 当前得分：${this.lastScore}`;
   }
 
+  private levelBadge(orderIndex: number): string {
+    if (this.activityCompleted || orderIndex < this.currentOrderIndex) return '已通关';
+    if (orderIndex === this.currentOrderIndex) return '当前关卡';
+    if (orderIndex === this.currentOrderIndex + 1) return '下一关';
+    return '未解锁';
+  }
+
   build() {
     Column({ space: 14 }) {
       // Brand Header
@@ -104,28 +142,39 @@ struct Index {
           Text('FunGame · 纯鸿蒙原生版')
             .fontSize(20)
             .fontWeight(FontWeight.Bold)
-            .fontColor('#24122e')
+            .fontColor('#fff8e8')
           Text(this.statusText)
             .fontSize(12)
-            .fontColor('#6b5369')
+            .fontColor('#d7e6df')
         }
         .alignItems(HorizontalAlign.Start)
         .layoutWeight(1)
 
         if (this.bundle) {
-          Text(`${this.clearedOrderIndexes.length}/${this.bundle.levels.length}`)
+          Text(this.activityCompleted ? '全部通关' : `第 ${this.currentOrderIndex}/${this.bundle.levels.length} 关`)
             .fontSize(13)
             .fontWeight(FontWeight.Bold)
-            .fontColor('#9e2236')
-            .backgroundColor('#fff0e4')
+            .fontColor('#203932')
+            .backgroundColor('#fff8e8')
             .borderRadius(14)
             .padding({ left: 10, right: 10, top: 5, bottom: 5 })
         }
       }
       .width('100%')
       .padding(14)
-      .backgroundColor('#ffffff')
+      .backgroundColor('#203932')
       .borderRadius(18)
+
+      if (this.rollbackNotice) {
+        Text(this.rollbackNotice)
+          .fontSize(13)
+          .fontWeight(FontWeight.Medium)
+          .fontColor('#7c3f00')
+          .backgroundColor('#fff6e8')
+          .borderRadius(12)
+          .padding(10)
+          .width('100%')
+      }
 
       // Active Native Session Panel
       if (this.activeLevel) {
@@ -136,13 +185,15 @@ struct Index {
               .fontWeight(FontWeight.Bold)
               .fontColor('#24122e')
               .layoutWeight(1)
-            Button('返回选关')
+            Button(this.activeHandle > 0 ? '放弃本关(退1关)' : '返回活动页')
               .fontSize(12)
-              .fontColor('#24122e')
-              .backgroundColor('#f4ede8')
+              .fontColor('#b91c1c')
+              .backgroundColor('#fff5f5')
               .height(32)
               .onClick(() => {
-                this.disposeSession();
+                if (this.activeHandle > 0) {
+                  this.finalizeActive(true);
+                }
                 this.activeLevel = null;
               })
           }
@@ -166,10 +217,10 @@ struct Index {
               })
             Button('本地结算')
               .layoutWeight(1)
-              .backgroundColor('#220736')
+              .backgroundColor('#203932')
               .fontColor('#ffffff')
               .onClick(() => {
-                this.finalizeActive();
+                this.finalizeActive(false);
               })
           }
           .width('100%')
@@ -179,7 +230,7 @@ struct Index {
         .backgroundColor('#ffffff')
         .borderRadius(18)
       } else if (this.bundle && this.bundle.levels.length > 0) {
-        // 20-Level Offline Showcase Grid
+        // Sequential Activity Progression Grid (only current level playable; fail rolls back 1 level)
         Grid() {
           ForEach(this.bundle.levels, (level: OfflineLevelEntry) => {
             GridItem() {
@@ -188,16 +239,14 @@ struct Index {
                   Text(`第 ${level.order_index} 关`)
                     .fontSize(11)
                     .fontWeight(FontWeight.Bold)
-                    .fontColor('#8b1448')
-                    .backgroundColor('#fcecf3')
+                    .fontColor('#203932')
+                    .backgroundColor('#edf2ef')
                     .borderRadius(10)
                     .padding({ left: 8, right: 8, top: 3, bottom: 3 })
                   Blank()
-                  if (this.clearedOrderIndexes.includes(level.order_index)) {
-                    Text('已通关')
-                      .fontSize(11)
-                      .fontColor('#0f766e')
-                  }
+                  Text(this.levelBadge(level.order_index))
+                    .fontSize(11)
+                    .fontColor(level.order_index === this.currentOrderIndex ? '#ec4622' : '#6b5369')
                 }
                 .width('100%')
 
@@ -208,12 +257,13 @@ struct Index {
                   .maxLines(2)
                   .width('100%')
 
-                Button('离线开局')
+                Button(level.order_index === this.currentOrderIndex ? '开始闯关' : this.levelBadge(level.order_index))
                   .width('100%')
                   .height(34)
                   .fontSize(13)
-                  .fontColor('#ffffff')
-                  .backgroundColor('#ec4622')
+                  .enabled(!this.activityCompleted && level.order_index === this.currentOrderIndex)
+                  .fontColor(level.order_index === this.currentOrderIndex ? '#ffffff' : '#6b5369')
+                  .backgroundColor(level.order_index === this.currentOrderIndex ? '#ec4622' : '#ece7e2')
                   .borderRadius(10)
                   .onClick(() => {
                     this.startLevel(level);
