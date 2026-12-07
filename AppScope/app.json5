@@ -2,8 +2,9 @@
   "app": {
     "bundleName": "com.farfarfun.fungame",
     "vendor": "farfarfun",
-    "versionCode": 1000000,
-    "versionName": "0.1.0",
-    "label": "FunGame"
+    "versionCode": 1000080,
+    "versionName": "0.1.80",
+    "icon": "$media:app_icon",
+    "label": "$string:app_name"
   }
 }

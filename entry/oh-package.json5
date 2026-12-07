@@ -1,0 +1,11 @@
+{
+  "name": "entry",
+  "version": "0.1.80",
+  "description": "FunGame Pure ArkUI + Rust Native Entry Module",
+  "main": "",
+  "author": "farfarfun",
+  "license": "MIT",
+  "dependencies": {
+    "libfungame_napi.so": "file:./src/main/cpp/types/libfungame_napi"
+  }
+}

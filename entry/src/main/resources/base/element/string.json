@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "FunGame Pure HarmonyOS ArkUI + Rust Native Module"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "FunGame Pure HarmonyOS Entry"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "趣玩游戏"
+    }
+  ]
+}

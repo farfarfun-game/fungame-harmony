@@ -18,11 +18,17 @@ jobs:
           node-version: "22"
       - name: Verify Pure HarmonyOS project structure
         run: node scripts/verify-shell.mjs
-      - name: Download Rust core C-ABI header from public fungame-core-releases
+      - name: Download Rust core C-ABI header and offline 20-level bundle from public fungame-core-releases
         run: |
-          mkdir -p entry/src/main/cpp/include
+          mkdir -p entry/src/main/cpp/include entry/src/main/resources/rawfile/offline
           curl -fsSL https://github.com/farfarfun-game/fungame-core-releases/releases/latest/download/fungame_core.h \
             -o entry/src/main/cpp/include/fungame_core.h
+          if curl -fsSL https://github.com/farfarfun-game/fungame-core-releases/releases/latest/download/fungame-web-dist.tar.gz \
+            -o "$RUNNER_TEMP/fungame-web-dist.tar.gz"; then
+            tar -xzf "$RUNNER_TEMP/fungame-web-dist.tar.gz" -C entry/src/main/resources/rawfile ./offline/steam-experience.json ./offline/manifest.json 2>/dev/null \
+              || tar -xzf "$RUNNER_TEMP/fungame-web-dist.tar.gz" -C entry/src/main/resources/rawfile offline/steam-experience.json offline/manifest.json || true
+            ls -lh entry/src/main/resources/rawfile/offline/
+          fi
       - name: Verify fixed HarmonyOS signing keystore secret presence
         env:
           HARMONY_KEYSTORE_BASE64: ${{ secrets.HARMONY_KEYSTORE_BASE64 }}
@@ -38,7 +44,8 @@ jobs:
       - name: Package Pure HarmonyOS ArkUI Stage bundle
         run: |
           mkdir -p release-assets
-          tar -czf "release-assets/fungame-harmony-stage-${GITHUB_REF_NAME}.tar.gz" \
+          TAG="${GITHUB_REF_NAME}"
+          tar -czf "release-assets/fungame-harmony-stage-${TAG}.tar.gz" \
             AppScope entry build-profile.json5 oh-package.json5 hvigorfile.ts VERSION
           (cd release-assets && sha256sum * > SHA256SUMS.txt)
       - name: Publish GitHub Release
@@ -46,6 +53,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" release-assets/* \
-            --title "${GITHUB_REF_NAME}" \
-            --notes "FunGame Pure HarmonyOS NEXT ArkUI + N-API Stage bundle (${GITHUB_REF_NAME}, includes fungame_core.h). Open in DevEco Studio to sign & build .hap."
+          TAG="${GITHUB_REF_NAME}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            gh release create "$TAG" release-assets/* \
+              --title "$TAG" \
+              --notes "FunGame Pure HarmonyOS NEXT ArkUI + N-API Stage bundle (${TAG}, includes fungame_core.h + 20-level offline pack). Open in DevEco Studio to sign & build .hap."
+          fi
