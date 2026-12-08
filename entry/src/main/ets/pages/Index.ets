@@ -2,14 +2,19 @@ import { common } from '@kit.AbilityKit';
 import { RustCoreBridge } from '../native/RustCoreBridge';
 import { OfflineActivityBundle, OfflineBundleStore, OfflineLevelEntry } from '../core/OfflineBundleStore';
 
+PersistentStorage.persistProp('fungame_currentOrderIndex', 1);
+PersistentStorage.persistProp('fungame_earnedCoins', 0);
+PersistentStorage.persistProp('fungame_activityCompleted', false);
+
 @Entry
 @Component
 struct Index {
   @State private gameCount: number = 0;
   @State private statusText: string = '正在加载 Rust 原生游戏核心...';
   @State private bundle: OfflineActivityBundle | null = null;
-  @State private currentOrderIndex: number = 1;
-  @State private activityCompleted: boolean = false;
+  @StorageLink('fungame_currentOrderIndex') currentOrderIndex: number = 1;
+  @StorageLink('fungame_earnedCoins') earnedCoins: number = 0;
+  @StorageLink('fungame_activityCompleted') activityCompleted: boolean = false;
   @State private activeLevel: OfflineLevelEntry | null = null;
   @State private activeHandle: number = 0;
   @State private snapshotSummary: string = '';
@@ -26,6 +31,12 @@ struct Index {
     }
     const ctx = getContext(this) as common.UIAbilityContext;
     this.bundle = OfflineBundleStore.loadFromRawfile(ctx);
+    if (this.currentOrderIndex < 1) {
+      this.currentOrderIndex = 1;
+    }
+    if (this.earnedCoins < 0) {
+      this.earnedCoins = 0;
+    }
   }
 
   aboutToDisappear(): void {
@@ -78,14 +89,18 @@ struct Index {
     const orderIdx = this.activeLevel.order_index;
     const total = this.bundle.levels.length;
     if (outcome === 'win' || outcome === 'passed') {
+      const levelReward = this.activeLevel.reward_config?.soft_currency ?? 35;
+      let earned = levelReward;
       if (orderIdx >= total) {
+        earned += this.bundle.final_reward_config?.soft_currency ?? 0;
         this.activityCompleted = true;
         this.currentOrderIndex = total + 1;
       } else {
         this.currentOrderIndex = orderIdx + 1;
       }
+      this.earnedCoins += earned;
       this.rollbackNotice = '';
-      this.snapshotSummary = `第 ${orderIdx} 关通关！得分：${score}`;
+      this.snapshotSummary = `第 ${orderIdx} 关通关！得分：${score} · 获得 ${earned} 币`;
     } else {
       // 与在线活动页一致：闯关失败 / 超时 / 放弃均回退 1 关（最低第 1 关）
       const nextIdx = Math.max(1, orderIdx - 1);
@@ -151,13 +166,20 @@ struct Index {
         .layoutWeight(1)
 
         if (this.bundle) {
-          Text(this.activityCompleted ? '全部通关' : `第 ${this.currentOrderIndex}/${this.bundle.levels.length} 关`)
-            .fontSize(13)
-            .fontWeight(FontWeight.Bold)
-            .fontColor('#203932')
-            .backgroundColor('#fff8e8')
-            .borderRadius(14)
-            .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+          Column({ space: 4 }) {
+            Text(this.activityCompleted ? '全部通关' : `第 ${this.currentOrderIndex}/${this.bundle.levels.length} 关`)
+              .fontSize(13)
+              .fontWeight(FontWeight.Bold)
+              .fontColor('#203932')
+              .backgroundColor('#fff8e8')
+              .borderRadius(14)
+              .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+            Text(`${this.earnedCoins} 币`)
+              .fontSize(11)
+              .fontWeight(FontWeight.Medium)
+              .fontColor('#ffd68a')
+          }
+          .alignItems(HorizontalAlign.End)
         }
       }
       .width('100%')
@@ -189,7 +211,7 @@ struct Index {
               .fontSize(12)
               .fontColor('#b91c1c')
               .backgroundColor('#fff5f5')
-              .height(32)
+              .height(44)
               .onClick(() => {
                 if (this.activeHandle > 0) {
                   this.finalizeActive(true);
@@ -210,6 +232,7 @@ struct Index {
           Row({ space: 10 }) {
             Button('触发交互')
               .layoutWeight(1)
+              .height(44)
               .backgroundColor('#ec4622')
               .fontColor('#ffffff')
               .onClick(() => {
@@ -217,6 +240,7 @@ struct Index {
               })
             Button('本地结算')
               .layoutWeight(1)
+              .height(44)
               .backgroundColor('#203932')
               .fontColor('#ffffff')
               .onClick(() => {
@@ -259,7 +283,7 @@ struct Index {
 
                 Button(level.order_index === this.currentOrderIndex ? '开始闯关' : this.levelBadge(level.order_index))
                   .width('100%')
-                  .height(34)
+                  .height(44)
                   .fontSize(13)
                   .enabled(!this.activityCompleted && level.order_index === this.currentOrderIndex)
                   .fontColor(level.order_index === this.currentOrderIndex ? '#ffffff' : '#6b5369')

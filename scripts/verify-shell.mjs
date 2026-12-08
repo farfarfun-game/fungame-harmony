@@ -39,4 +39,9 @@ if (!buildProfile.includes('externalNativeOptions') || !buildProfile.includes('C
   throw new Error('entry/build-profile.json5 must configure externalNativeOptions for N-API CMakeLists.txt')
 }
 
-console.log(`Pure HarmonyOS ArkUI + N-API shell structure verified (${required.length} required files OK).`)
+const indexSrc = fs.readFileSync(path.join(root, 'entry/src/main/ets/pages/Index.ets'), 'utf8')
+if (!indexSrc.includes('PersistentStorage.persistProp') || !indexSrc.includes('@StorageLink')) {
+  throw new Error('Index.ets must persist offline progression via PersistentStorage.persistProp + @StorageLink')
+}
+
+console.log(`Pure HarmonyOS ArkUI + N-API shell structure verified (${required.length} required files + persistence OK).`)

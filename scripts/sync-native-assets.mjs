@@ -32,11 +32,7 @@ if (fs.existsSync(ohosSo)) {
 const exportScript = path.join(monorepoRoot, 'apps/fungame-api/scripts/export_offline_bundles.py')
 const offlineDst = path.join(root, 'entry/src/main/resources/rawfile/offline')
 if (fs.existsSync(exportScript)) {
-  const pyBin =
-    process.env.PYTHON_BIN ||
-    (fs.existsSync('/home/bingtao/opt/py312/bin/python3')
-      ? '/home/bingtao/opt/py312/bin/python3'
-      : 'python3')
+  const pyBin = process.env.PYTHON || process.env.PYTHON_BIN || 'python3'
   execFileSync(pyBin, [exportScript, '--out', offlineDst], {
     cwd: monorepoRoot,
     stdio: 'inherit',

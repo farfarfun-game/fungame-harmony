@@ -1,11 +1,16 @@
 import { common } from '@kit.AbilityKit';
 import { util } from '@kit.ArkTS';
 
+export interface OfflineRewardConfig {
+  soft_currency?: number;
+}
+
 export interface OfflineLevelEntry {
   order_index: number;
   level_id: string;
   game_id: number;
   title: string;
+  reward_config?: OfflineRewardConfig;
   level_json: Record<string, Object>;
 }
 
@@ -17,6 +22,7 @@ export interface OfflineActivityBundle {
   name: string;
   name_en: string;
   description: string;
+  final_reward_config?: OfflineRewardConfig;
   levels: OfflineLevelEntry[];
 }
 
