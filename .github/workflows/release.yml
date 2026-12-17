@@ -21,14 +21,17 @@ jobs:
       - name: Download Rust core C-ABI header and offline 20-level bundle from public fungame-core-releases
         run: |
           mkdir -p entry/src/main/cpp/include entry/src/main/resources/rawfile/offline
-          curl -fsSL https://github.com/farfarfun-game/fungame-core-releases/releases/latest/download/fungame_core.h \
-            -o entry/src/main/cpp/include/fungame_core.h
-          if curl -fsSL https://github.com/farfarfun-game/fungame-core-releases/releases/latest/download/fungame-web-dist.tar.gz \
-            -o "$RUNNER_TEMP/fungame-web-dist.tar.gz"; then
-            tar -xzf "$RUNNER_TEMP/fungame-web-dist.tar.gz" -C entry/src/main/resources/rawfile ./offline/steam-experience.json ./offline/manifest.json 2>/dev/null \
-              || tar -xzf "$RUNNER_TEMP/fungame-web-dist.tar.gz" -C entry/src/main/resources/rawfile offline/steam-experience.json offline/manifest.json || true
-            ls -lh entry/src/main/resources/rawfile/offline/
+          if [[ "${GITHUB_REF_NAME}" == v* ]]; then
+            BASE_URL="https://github.com/farfarfun-game/fungame-core-releases/releases/download/${GITHUB_REF_NAME}"
+          else
+            BASE_URL="https://github.com/farfarfun-game/fungame-core-releases/releases/latest/download"
           fi
+          curl -fsSL "${BASE_URL}/fungame_core.h" -o entry/src/main/cpp/include/fungame_core.h
+          curl -fsSL "${BASE_URL}/fungame-web-dist.tar.gz" -o "$RUNNER_TEMP/fungame-web-dist.tar.gz"
+          tar -xzf "$RUNNER_TEMP/fungame-web-dist.tar.gz" -C entry/src/main/resources/rawfile ./offline/steam-experience.json ./offline/manifest.json 2>/dev/null \
+            || tar -xzf "$RUNNER_TEMP/fungame-web-dist.tar.gz" -C entry/src/main/resources/rawfile offline/steam-experience.json offline/manifest.json
+          test -f entry/src/main/resources/rawfile/offline/steam-experience.json
+          ls -lh entry/src/main/resources/rawfile/offline/
       - name: Verify fixed HarmonyOS signing keystore secret presence
         env:
           HARMONY_KEYSTORE_BASE64: ${{ secrets.HARMONY_KEYSTORE_BASE64 }}
